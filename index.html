@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Quit Crew</title>
+
+<!-- Firebase (free tier) — this is the "database somewhere" that lets friends
+     use the app with no Claude account and no login wall. -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+<style>
+  :root {
+    --bg: #12171C; --surface: #1B2229; --surface2: #232C34; --border: #2A333C;
+    --teal: #2FD3B0; --ember: #FF7A50; --gold: #E8C468; --silver: #B8C4CE; --bronze: #C97B4A;
+    --text: #ECEFF3; --muted: #8B96A3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center;
+    padding: 28px 16px 60px;
+  }
+  .display { font-family: 'Space Grotesk', -apple-system, sans-serif; font-weight: 700; }
+  .shell { width: 100%; max-width: 460px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--teal); font-weight: 600; margin-bottom: 6px; }
+  h1.title { font-size: 27px; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 22px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+  input.input {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; color: var(--text); font-size: 15px; font-family: inherit; margin-bottom: 12px;
+    outline: none; transition: border-color 0.15s;
+  }
+  input.input:focus { border-color: var(--teal); }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab {
+    flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: transparent;
+    color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit;
+  }
+  .tab.active { background: var(--surface2); color: var(--text); border-color: var(--teal); }
+  .btn {
+    width: 100%; padding: 13px; border-radius: 10px; border: none; font-size: 15px; font-weight: 600;
+    font-family: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    gap: 8px; transition: opacity 0.15s, transform 0.1s;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { background: var(--teal); color: #0B1310; }
+  .btn-ember { background: var(--ember); color: #1A0E08; }
+  .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); width: auto; padding: 9px 14px; font-size: 13px; }
+  .error { color: var(--ember); font-size: 13px; margin: -4px 0 12px; }
+  .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .crewcode {
+    display: flex; align-items: center; gap: 6px; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 20px; padding: 6px 10px 6px 12px; font-size: 13px; color: var(--muted); cursor: pointer;
+  }
+  .budget-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .budget-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .stepper { display: flex; align-items: center; gap: 10px; }
+  .stepper button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface2); color: var(--text); cursor: pointer; font-size: 15px; line-height: 1; }
+  .stepper button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .stepper-num { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 16px; min-width: 18px; text-align: center; display: inline-block; }
+  .hearts-row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; font-size: 22px; line-height: 1; }
+  .hearts-numeric { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 22px; margin-bottom: 10px; }
+  .tier-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; border: 1px solid; border-radius: 20px; padding: 4px 10px; }
+  .tier-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .info-btn {
+    width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface2);
+    color: var(--muted); cursor: pointer; font-size: 11px; font-weight: 700; padding: 0; flex-shrink: 0;
+  }
+  .info-panel {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    margin-top: 10px; margin-bottom: 4px; font-size: 12.5px; color: var(--muted); line-height: 1.6;
+  }
+  .points-line { font-size: 13px; color: var(--muted); margin: 14px 0; }
+  .points-line b { color: var(--text); font-family: 'Space Grotesk', sans-serif; }
+  .perfect { display: inline-flex; align-items: center; gap: 5px; color: var(--teal); font-size: 12.5px; font-weight: 600; margin-bottom: 14px; }
+  .actions { display: flex; gap: 10px; margin-top: 10px; }
+  .tally { font-size: 12.5px; color: var(--muted); margin-top: 10px; text-align: center; }
+  .streaks { display: flex; gap: 10px; margin-top: 16px; }
+  .streak-pill { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; text-align: center; }
+  .streak-num { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; }
+  .streak-label { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .milestone-track { position: relative; padding-left: 24px; margin-top: 6px; }
+  .milestone-line { position: absolute; left: 6px; top: 4px; bottom: 4px; width: 2px; background: var(--border); }
+  .milestone { position: relative; padding-bottom: 18px; }
+  .milestone:last-child { padding-bottom: 0; }
+  .milestone-dot { position: absolute; left: -24px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--border); border: 2px solid var(--bg); }
+  .milestone.done .milestone-dot { background: var(--teal); }
+  .milestone-label { font-size: 14px; font-weight: 600; color: var(--muted); }
+  .milestone.done .milestone-label { color: var(--text); }
+  .milestone-detail { font-size: 12.5px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+  .milestone-day { font-size: 11px; color: var(--muted); }
+  .lb-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .lb-tab { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .lb-tab.active { background: var(--surface2); color: var(--teal); border-color: var(--teal); }
+  .lb-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .lb-row:last-child { border-bottom: none; }
+  .rank { width: 22px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 13px; color: var(--muted); text-align: center; flex-shrink: 0; }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--surface2); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex-shrink: 0; border: 1px solid var(--border); }
+  .lb-name { font-size: 14px; font-weight: 600; }
+  .lb-meta { font-size: 11.5px; margin-top: 1px; }
+  .lb-points { font-size: 15px; font-weight: 700; font-family: 'Space Grotesk', sans-serif; margin-left: auto; }
+  .section-title { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin: 0; display: flex; align-items: center; gap: 6px; }
+  .section-title-row { width: 100%; background: none; border: none; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-family: inherit; }
+  .chevron { transition: transform 0.15s; color: var(--muted); }
+  .chevron.open { transform: rotate(180deg); }
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--surface2);
+    border: 1px solid var(--teal); color: var(--text); padding: 10px 18px; border-radius: 30px; font-size: 13px;
+    font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 50; max-width: 90vw; text-align: center;
+  }
+  .footer-links { display: flex; justify-content: center; gap: 20px; margin-top: 20px; }
+  .footer-link { background: none; border: none; color: var(--muted); font-size: 13px; font-family: inherit; cursor: pointer; }
+  .footer-link:hover { color: var(--text); }
+  .share-banner { position: relative; background: rgba(47, 211, 176, 0.08); border: 1px solid var(--teal); border-radius: 14px; padding: 16px 18px; margin-bottom: 16px; }
+  .share-dismiss { position: absolute; top: 10px; right: 10px; background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; }
+  .share-title { font-size: 14px; font-weight: 700; color: var(--teal); margin-bottom: 6px; }
+  .share-text { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0 0 12px; padding-right: 20px; }
+  .invite-preview { margin-top: 12px; }
+  .invite-preview textarea { width: 100%; min-height: 64px; resize: vertical; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: var(--text); font-size: 13px; font-family: inherit; line-height: 1.5; outline: none; }
+  .invite-hint { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+  .setup-code { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; font-size: 12.5px; font-family: monospace; color: var(--teal); white-space: pre-wrap; word-break: break-word; margin: 10px 0; }
+  a { color: var(--teal); }
+</style>
+</head>
+<body>
+  <div class="shell" id="app"></div>
+
+<script>
+/* =========================================================
+   1) FIREBASE SETUP — replace the values below with your own
+      free Firebase project's config. See the message from
+      Claude for step-by-step setup instructions.
+   ========================================================= */
+const firebaseConfig = {
+  apiKey: "AIzaSyDxJ-j2H5XkbdLCUOsY-9QwKLJetqjUXkc",
+  authDomain: "quit-crew.firebaseapp.com",
+  databaseURL: "https://quit-crew-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "quit-crew",
+};
+
+const CONFIG_IS_SET = firebaseConfig.apiKey !== "YOUR_API_KEY";
+let db = null;
+if (CONFIG_IS_SET) {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+}
+
+/* ================= Game logic (mirrors the artifact version) ================= */
+
+const MILESTONES = [
+  { day: 1, label: "Heart rate normalizes", detail: "Your resting heart rate drops back to a normal range within the first day." },
+  { day: 2, label: "Carbon monoxide clears", detail: "CO levels in your blood return to normal, oxygen flow improves." },
+  { day: 3, label: "Breathing eases", detail: "Bronchial tubes relax and lung capacity starts increasing." },
+  { day: 14, label: "Circulation improves", detail: "Blood flow to hands and feet strengthens noticeably." },
+  { day: 30, label: "Lung function rises", detail: "Cilia regrow, cutting infection risk and clearing mucus better." },
+  { day: 90, label: "Coughing fades", detail: "Shortness of breath and coughing drop off sharply." },
+  { day: 365, label: "Heart risk halved", detail: "Your excess risk of heart disease is about half that of a smoker." },
+  { day: 1825, label: "Stroke risk normal", detail: "Five years smoke-free, stroke risk matches a non-smoker's." },
+];
+const MAX_ACTIVITIES_PER_DAY = 3;
+
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const makeCode = () => {
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  let c = ""; for (let i = 0; i < 4; i++) c += letters[Math.floor(Math.random() * letters.length)];
+  return c;
+};
+const slugify = (name) => name.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function tierFor(budget) {
+  if (budget <= 2) return { name: "Gold", value: 30, color: "#E8C468" };
+  if (budget <= 5) return { name: "Silver", value: 20, color: "#B8C4CE" };
+  return { name: "Bronze", value: 10, color: "#C97B4A" };
+}
+
+function computeToday(member) {
+  const tier = tierFor(member.budget);
+  const remaining = clamp(member.budget - member.smokedToday + member.restoredToday, 0, member.budget);
+  const perfect = member.smokedToday === 0;
+  let points = remaining * tier.value;
+  if (perfect) points = Math.round(points * 1.5);
+  return { remaining, tier, perfect, points };
+}
+
+function newMember(displayName, budget) {
+  return {
+    displayName, budget: clamp(budget, 1, 20), currentDate: todayStr(),
+    smokedToday: 0, restoredToday: 0, activitiesToday: 0,
+    budgetStreak: 0, bestBudgetStreak: 0, smokeFreeStreak: 0, bestSmokeFreeStreak: 0,
+    history: {},
+  };
+}
+
+// Rolls a member forward to today if their data is stale. Returns {changed, member}.
+function rolloverMember(raw) {
+  const m = JSON.parse(JSON.stringify(raw));
+  m.history = m.history || {};
+  const today = todayStr();
+  if (m.currentDate === today) return { changed: false, member: m };
+
+  const gap = daysBetween(m.currentDate, today);
+  const { remaining, tier, perfect, points } = computeToday(m);
+  const entry = { date: m.currentDate, budget: m.budget, smoked: m.smokedToday, restored: m.restoredToday, remaining, points, tier: tier.name, perfectDay: perfect };
+  m.history[m.currentDate] = entry;
+
+  m.budgetStreak = remaining > 0 ? (m.budgetStreak || 0) + 1 : 0;
+  m.bestBudgetStreak = Math.max(m.bestBudgetStreak || 0, m.budgetStreak);
+  m.smokeFreeStreak = perfect ? (m.smokeFreeStreak || 0) + 1 : 0;
+  m.bestSmokeFreeStreak = Math.max(m.bestSmokeFreeStreak || 0, m.smokeFreeStreak);
+  if (gap > 1) { m.budgetStreak = 0; m.smokeFreeStreak = 0; }
+
+  m.currentDate = today;
+  m.smokedToday = 0;
+  m.restoredToday = 0;
+  m.activitiesToday = 0;
+  return { changed: true, member: m };
+}
+
+function periodPoints(member, days) {
+  const today = todayStr();
+  const liveToday = member.currentDate === today ? computeToday(member).points : 0;
+  if (days === 1) return liveToday;
+  const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - (days - 1));
+  const cutoffStr = cutoff.toISOString().slice(0, 10);
+  let total = 0;
+  Object.values(member.history || {}).forEach((h) => { if (h.date >= cutoffStr) total += h.points; });
+  return total + liveToday;
+}
+
+/* ================= App state ================= */
+
+let state = {
+  phase: CONFIG_IS_SET ? "loading" : "setup",
+  profile: null,        // {name, crewCode, id}
+  crew: null,            // {createdAt, members:{}}
+  mode: "create",
+  nameInput: "",
+  joinCode: "",
+  budgetInput: 5,
+  invitedCode: null,
+  lbPeriod: 1,
+  showInfo: false,
+  showRecovery: false,
+  showShareBanner: true,
+  error: "",
+  busy: false,
+  toast: "",
+  inviteCopied: false,
+  copied: false,
+  inviteText: "",
+};
+
+function setState(patch) { Object.assign(state, patch); render(); }
+
+function showToast(msg) {
+  state.toast = msg; render();
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => { state.toast = ""; render(); }, 2200);
+}
+
+/* ================= Firebase helpers ================= */
+
+function crewRef(code) { return db.ref("crews/" + code); }
+
+function watchCrew(code) {
+  if (window.__crewListenerRef) window.__crewListenerRef.off();
+  const ref = crewRef(code);
+  window.__crewListenerRef = ref;
+  ref.on("value", (snap) => {
+    const val = snap.val();
+    if (val) { val.members = val.members || {}; }
+    state.crew = val;
+    render();
+  });
+}
+
+async function createCrew(code, id, member) {
+  await crewRef(code).set({ createdAt: todayStr(), members: { [id]: member } });
+}
+
+async function joinCrewIfNeeded(code, id, member) {
+  const snap = await crewRef(code).once("value");
+  const val = snap.val();
+  if (!val) return false; // crew doesn't exist
+  if (!val.members || !val.members[id]) {
+    await crewRef(code).child("members").child(id).set(member);
+  }
+  return true;
+}
+
+async function saveMember(code, id, member) {
+  await crewRef(code).child("members").child(id).set(member);
+}
+
+/* ================= Actions ================= */
+
+async function handleCreate() {
+  state.error = "";
+  if (!state.nameInput.trim()) { setState({ error: "Enter your name first." }); return; }
+  setState({ busy: true });
+  try {
+    const code = makeCode();
+    const id = slugify(state.nameInput);
+    const member = newMember(state.nameInput.trim(), state.budgetInput);
+    await createCrew(code, id, member);
+    const profile = { name: state.nameInput.trim(), crewCode: code, id };
+    localStorage.setItem("qc_profile", JSON.stringify(profile));
+    watchCrew(code);
+    setState({ profile, phase: "app", busy: false });
+  } catch (e) {
+    setState({ error: "Couldn't create your crew. Check your Firebase setup and try again.", busy: false });
+  }
+}
+
+async function handleJoin() {
+  state.error = "";
+  if (!state.nameInput.trim()) { setState({ error: "Enter your name first." }); return; }
+  if (!state.joinCode.trim()) { setState({ error: "Enter your crew's code." }); return; }
+  setState({ busy: true });
+  try {
+    const code = state.joinCode.trim().toUpperCase();
+    const id = slugify(state.nameInput);
+    const member = newMember(state.nameInput.trim(), state.budgetInput);
+    const exists = await joinCrewIfNeeded(code, id, member);
+    if (!exists) { setState({ error: "No crew found with that code — check it, or start a new one.", busy: false }); return; }
+    const profile = { name: state.nameInput.trim(), crewCode: code, id };
+    localStorage.setItem("qc_profile", JSON.stringify(profile));
+    watchCrew(code);
+    setState({ profile, phase: "app", busy: false });
+  } catch (e) {
+    setState({ error: "Something went wrong joining. Check your Firebase setup and try again.", busy: false });
+  }
+}
+
+function currentMember() {
+  if (!state.crew || !state.profile) return null;
+  const raw = state.crew.members && state.crew.members[state.profile.id];
+  if (!raw) return null;
+  const { changed, member } = rolloverMember(raw);
+  if (changed) saveMember(state.profile.crewCode, state.profile.id, member).catch(() => {});
+  return member;
+}
+
+async function handleSmoke() {
+  const me = currentMember();
+  if (!me) return;
+  me.smokedToday += 1;
+  await saveMember(state.profile.crewCode, state.profile.id, me);
+  showToast("Logged. Tomorrow's a fresh set of hearts.");
+}
+
+async function handleActivity() {
+  const me = currentMember();
+  if (!me) return;
+  if (me.smokedToday <= me.restoredToday) { showToast("No lost hearts to restore right now."); return; }
+  if (me.activitiesToday >= MAX_ACTIVITIES_PER_DAY) { showToast(`Max ${MAX_ACTIVITIES_PER_DAY} activities logged today.`); return; }
+  me.restoredToday += 1;
+  me.activitiesToday += 1;
+  await saveMember(state.profile.crewCode, state.profile.id, me);
+  showToast("Heart restored. Nice.");
+}
+
+async function changeBudget(delta) {
+  const me = currentMember();
+  if (!me) return;
+  me.budget = clamp(me.budget + delta, 1, 20);
+  await saveMember(state.profile.crewCode, state.profile.id, me);
+}
+
+function handleLeave() {
+  localStorage.removeItem("qc_profile");
+  if (window.__crewListenerRef) window.__crewListenerRef.off();
+  setState({ profile: null, crew: null, nameInput: "", joinCode: "", budgetInput: 5, phase: "onboard" });
+}
+
+async function tryCopy(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch (e) {}
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.left = "-9999px";
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch (e) { return false; }
+}
+
+async function copyCode() {
+  if (!state.profile) return;
+  await tryCopy(state.profile.crewCode);
+  setState({ copied: true });
+  setTimeout(() => setState({ copied: false }), 1500);
+}
+
+async function copyInvite() {
+  if (!state.profile) return;
+  let href = null;
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("crew", state.profile.crewCode);
+    href = url.toString();
+  } catch (e) {}
+  const msg = href
+    ? `Join me on Quit Crew 🔥 We're tracking who can quit smoking together — just tap this link, it'll drop you straight into our crew: ${href}`
+    : `Join me on Quit Crew 🔥 We're tracking who can quit smoking together — use code ${state.profile.crewCode}.`;
+  const ok = await tryCopy(msg);
+  setState({ inviteText: msg, inviteCopied: ok });
+  setTimeout(() => setState({ inviteCopied: false }), 1800);
+}
+
+function dismissBanner() {
+  localStorage.setItem("qc_dismissed_share_banner", "true");
+  setState({ showShareBanner: false });
+}
+
+/* ================= Render ================= */
+
+function tierBadgeHtml(tier) {
+  return `<span class="tier-badge" style="color:${tier.color};border-color:${tier.color}">
+    <span class="tier-dot" style="background:${tier.color}"></span>${tier.name} · ${tier.value}pt/heart
+  </span>`;
+}
+
+function tierRowHtml(tier, showInfo) {
+  return `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:${showInfo ? 10 : 14}px">
+      ${tierBadgeHtml(tier)}
+      <button class="info-btn" onclick="setState({showInfo: !state.showInfo})" aria-label="How scoring works">i</button>
+    </div>
+    ${showInfo ? `
+    <div class="info-panel">
+      <b style="color:var(--text)">How scoring works</b>
+      <div style="margin-top:6px">Your daily budget sets a tier: <b style="color:#E8C468">1–2 hearts = Gold</b> (30 pts/heart), <b style="color:#B8C4CE">3–5 = Silver</b> (20 pts/heart), <b style="color:#C97B4A">6+ = Bronze</b> (10 pts/heart). Smaller budget, bigger reward per heart.</div>
+      <div style="margin-top:6px">Only hearts you don't smoke count — smoking never adds points.</div>
+      <div style="margin-top:6px">Today's score = hearts remaining × heart value.</div>
+      <div style="margin-top:6px">Zero cigarettes all day → score is multiplied by 1.5 (perfect day bonus).</div>
+      <div style="margin-top:6px">A healthy activity restores 1 lost heart, up to 3 times a day.</div>
+    </div>` : ""}
+  `;
+}
+
+function renderSetup() {
+  return `
+    <div class="eyebrow">Quit Crew</div>
+    <h1 class="title display">One-time setup needed</h1>
+    <p class="sub">This version stores data in your own free Firebase database instead of Claude's storage, so friends never hit a login wall. Takes about 5 minutes, one time only.</p>
+    <div class="card">
+      <ol style="font-size:13.5px;color:var(--muted);line-height:1.9;padding-left:20px;margin:0 0 14px">
+        <li>Go to <a href="https://console.firebase.google.com" target="_blank">console.firebase.google.com</a> and create a free project.</li>
+        <li>In the project, open <b style="color:var(--text)">Build → Realtime Database</b> and click "Create database" (start in test mode).</li>
+        <li>Click the gear icon → <b style="color:var(--text)">Project settings</b> → scroll to "Your apps" → add a Web app.</li>
+        <li>Copy the <code>firebaseConfig</code> object it gives you.</li>
+        <li>Open this HTML file in a text editor and paste it in near the top, replacing the placeholder values.</li>
+      </ol>
+      <div class="setup-code">const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "...",
+  databaseURL: "...",
+  projectId: "...",
+};</div>
+      <p style="font-size:12px;color:var(--muted);line-height:1.6">
+        In Realtime Database → Rules, for a casual friend-group game you can leave rules open (read/write: true).
+        This means anyone with your crew code can read/write that data — same trust model as sharing a code with friends.
+      </p>
+    </div>
+  `;
+}
+
+function renderOnboard() {
+  const tier = tierFor(state.budgetInput);
+  const invited = state.invitedCode && state.mode === "join";
+  return `
+    <div class="eyebrow">Quit Crew</div>
+    ${invited ? `
+      <h1 class="title display">You're invited to Crew ${esc(state.invitedCode)}.</h1>
+      <p class="sub">A friend wants you on their team. Just add your name and set your own daily heart budget — you'll drop straight into their crew.</p>
+    ` : `
+      <h1 class="title display">Fewer hearts, bigger stakes.</h1>
+      <p class="sub">Set how many cigarettes (hearts) you're allowed today. The tighter your budget, the more each unsmoked heart is worth. Compete with friends on daily, weekly and monthly boards.</p>
+    `}
+    <div class="card">
+      ${state.invitedCode ? `
+        <p style="font-size:12.5px;color:var(--muted);margin:-2px 0 14px">
+          Not your invite? <button onclick="setState({invitedCode:null, mode:'create', joinCode:'', error:''})" style="background:none;border:none;color:var(--teal);cursor:pointer;padding:0;font:inherit;text-decoration:underline">Start your own crew instead</button>
+        </p>
+      ` : `
+        <div class="tabs">
+          <button class="tab ${state.mode === "create" ? "active" : ""}" onclick="setState({mode:'create', error:''})">Start a crew</button>
+          <button class="tab ${state.mode === "join" ? "active" : ""}" onclick="setState({mode:'join', error:''})">Join a crew</button>
+        </div>
+      `}
+      <input class="input" placeholder="Your name" value="${esc(state.nameInput)}" maxlength="20"
+        oninput="state.nameInput=this.value" />
+      ${state.mode === "join" && !state.invitedCode ? `
+        <input class="input" style="text-transform:uppercase;letter-spacing:0.1em" placeholder="Crew code (e.g. FQXT)"
+          value="${esc(state.joinCode)}" maxlength="4" oninput="state.joinCode=this.value.toUpperCase()" />
+      ` : ""}
+      <div class="budget-row">
+        <div class="budget-label">❤️ Daily heart budget</div>
+        <div class="stepper">
+          <button ${state.budgetInput <= 1 ? "disabled" : ""} onclick="setState({budgetInput: clamp(state.budgetInput-1,1,20)})">−</button>
+          <span class="stepper-num">${state.budgetInput}</span>
+          <button ${state.budgetInput >= 20 ? "disabled" : ""} onclick="setState({budgetInput: clamp(state.budgetInput+1,1,20)})">+</button>
+        </div>
+      </div>
+      ${tierRowHtml(tier, state.showInfo)}
+      ${state.error ? `<div class="error">${esc(state.error)}</div>` : ""}
+      <button class="btn btn-primary" ${state.busy ? "disabled" : ""} onclick="${state.mode === "create" ? "handleCreate()" : "handleJoin()"}">
+        ${state.busy ? "One sec..." : state.mode === "create" ? "Create my crew" : "Join crew"} →
+      </button>
+    </div>
+    <p style="font-size:12.5px;color:var(--muted);text-align:center;line-height:1.5">You can change your budget anytime after joining.</p>
+  `;
+}
+
+function renderApp() {
+  const me = currentMember();
+  if (!state.crew || !me) {
+    return `<div class="card"><p style="color:var(--muted);font-size:14px;margin-bottom:14px;line-height:1.5">Loading your crew data...</p></div>`;
+  }
+  const today = computeToday(me);
+  const canRestore = me.smokedToday > me.restoredToday && me.activitiesToday < MAX_ACTIVITIES_PER_DAY;
+  const leaderboard = Object.entries(state.crew.members || {})
+    .map(([id, m]) => ({ id, ...m, periodPts: periodPoints(m, state.lbPeriod) }))
+    .sort((a, b) => b.periodPts - a.periodPts);
+
+  const heartsHtml = me.budget <= 10
+    ? `<div class="hearts-row">${Array.from({ length: me.budget }).map((_, i) => i < today.remaining ? "❤️" : "🖤").join("")}</div>`
+    : `<div class="hearts-numeric">❤️ ${today.remaining} / ${me.budget}</div>`;
+
+  const milestonesHtml = MILESTONES.map((m) => {
+    const done = me.smokeFreeStreak >= m.day;
+    return `
+      <div class="milestone ${done ? "done" : ""}">
+        <div class="milestone-dot"></div>
+        <div class="milestone-label">${esc(m.label)}</div>
+        <div class="milestone-detail">${esc(m.detail)}</div>
+        <div class="milestone-day">${done ? "Unlocked" : "Day " + m.day}</div>
+      </div>`;
+  }).join("");
+
+  const leaderboardHtml = leaderboard.map((m, i) => {
+    const mTier = tierFor(m.budget);
+    return `
+      <div class="lb-row">
+        <div class="rank">${i + 1}</div>
+        <div class="avatar">${esc(m.displayName.slice(0, 2).toUpperCase())}</div>
+        <div>
+          <div class="lb-name">${esc(m.displayName)}${m.id === state.profile.id ? " (you)" : ""}</div>
+          <div class="lb-meta" style="color:${mTier.color}">${mTier.name} · budget ${m.budget}</div>
+        </div>
+        <div class="lb-points">${m.periodPts}</div>
+      </div>`;
+  }).join("");
+
+  return `
+    <div class="header">
+      <div>
+        <div class="eyebrow">Quit Crew</div>
+        <div style="font-size:18px;font-weight:700">Hey, ${esc(state.profile.name.split(" ")[0])}</div>
+      </div>
+      <div class="crewcode" onclick="copyCode()" title="Copy crew code to share">
+        ${state.copied ? "✅" : "📋"} ${esc(state.profile.crewCode)}
+      </div>
+    </div>
+
+    ${state.showShareBanner ? `
+    <div class="share-banner">
+      <button class="share-dismiss" onclick="dismissBanner()" aria-label="Dismiss">✕</button>
+      <div class="share-title">Invite your friends</div>
+      <p class="share-text">Send them <b>this page's link</b> plus your code <b>${esc(state.profile.crewCode)}</b> — they'll need both to see the same crew and leaderboard as you.</p>
+      <button class="btn btn-ghost" onclick="copyInvite()">${state.inviteCopied ? "✅ Copied!" : "📋 Copy invite message"}</button>
+      ${state.inviteText ? `
+        <div class="invite-preview">
+          <textarea readonly onclick="this.select()">${esc(state.inviteText)}</textarea>
+          <div class="invite-hint">${state.inviteCopied ? "Copied to your clipboard — or tap the text above and copy manually." : "Couldn't copy automatically — tap the text above, select all, and copy manually."}</div>
+        </div>` : ""}
+    </div>` : ""}
+
+    <div class="card">
+      <div class="budget-row">
+        <div class="budget-label">❤️ Today's budget</div>
+        <div class="stepper">
+          <button ${me.budget <= 1 ? "disabled" : ""} onclick="changeBudget(-1)">−</button>
+          <span class="stepper-num">${me.budget}</span>
+          <button ${me.budget >= 20 ? "disabled" : ""} onclick="changeBudget(1)">+</button>
+        </div>
+      </div>
+      ${tierRowHtml(today.tier, state.showInfo)}
+      ${heartsHtml}
+      <div class="points-line">Today's score: <b>${today.points} pts</b></div>
+      ${today.perfect ? `<div class="perfect">✨ Perfect day bonus active — ×1.5</div>` : ""}
+      <div class="actions"><button class="btn btn-ember" onclick="handleSmoke()">✕ I smoked one</button></div>
+      <div class="actions"><button class="btn btn-primary" ${canRestore ? "" : "disabled"} onclick="handleActivity()">🏃 Log healthy activity</button></div>
+      <div class="tally">${me.smokedToday} smoked · ${me.restoredToday} restored · ${me.activitiesToday}/${MAX_ACTIVITIES_PER_DAY} activities today</div>
+      <div class="streaks">
+        <div class="streak-pill"><div class="streak-num display" style="color:var(--ember)">🔥 ${me.budgetStreak}</div><div class="streak-label">day budget streak</div></div>
+        <div class="streak-pill"><div class="streak-num display" style="color:var(--teal)">💨 ${me.smokeFreeStreak}</div><div class="streak-label">days fully smoke-free</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">🏆 Crew leaderboard</div>
+      <div class="lb-tabs" style="margin-top:14px">
+        <button class="lb-tab ${state.lbPeriod === 1 ? "active" : ""}" onclick="setState({lbPeriod:1})">Daily</button>
+        <button class="lb-tab ${state.lbPeriod === 7 ? "active" : ""}" onclick="setState({lbPeriod:7})">Weekly</button>
+        <button class="lb-tab ${state.lbPeriod === 30 ? "active" : ""}" onclick="setState({lbPeriod:30})">Monthly</button>
+      </div>
+      ${leaderboardHtml}
+    </div>
+
+    <div class="card">
+      <button class="section-title-row" onclick="setState({showRecovery: !state.showRecovery})">
+        <span class="section-title">❤️ Your body, recovering</span>
+        <span class="chevron ${state.showRecovery ? "open" : ""}">⌄</span>
+      </button>
+      ${state.showRecovery ? `
+        <p style="font-size:12px;color:var(--muted);margin:10px 0 14px">Based on your smoke-free streak — needs a full zero-cigarette day to advance.</p>
+        <div class="milestone-track"><div class="milestone-line"></div>${milestonesHtml}</div>
+      ` : ""}
+    </div>
+
+    <div class="footer-links">
+      <button class="footer-link" onclick="handleLeave()">⇦ Leave crew</button>
+    </div>
+  `;
+}
+
+function render() {
+  const el = document.getElementById("app");
+  let html = "";
+  if (state.phase === "setup") html = renderSetup();
+  else if (state.phase === "loading") html = `<div style="text-align:center;color:var(--muted);padding-top:80px">Loading...</div>`;
+  else if (state.phase === "onboard") html = renderOnboard();
+  else if (state.phase === "app") html = renderApp();
+  html += state.toast ? `<div class="toast">${esc(state.toast)}</div>` : "";
+  el.innerHTML = html;
+}
+
+/* Expose helpers used by inline onclick/oninput handlers */
+window.setState = setState;
+window.handleCreate = handleCreate;
+window.handleJoin = handleJoin;
+window.handleSmoke = handleSmoke;
+window.handleActivity = handleActivity;
+window.changeBudget = changeBudget;
+window.handleLeave = handleLeave;
+window.copyCode = copyCode;
+window.copyInvite = copyInvite;
+window.dismissBanner = dismissBanner;
+window.state = state;
+window.clamp = clamp;
+
+/* ================= Boot ================= */
+
+(function boot() {
+  if (!CONFIG_IS_SET) { render(); return; }
+
+  let urlCode = null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("crew");
+    if (raw) urlCode = raw.trim().toUpperCase();
+  } catch (e) {}
+
+  let profile = null;
+  try {
+    const raw = localStorage.getItem("qc_profile");
+    if (raw) profile = JSON.parse(raw);
+  } catch (e) {}
+
+  if (!profile) {
+    if (urlCode) { state.invitedCode = urlCode; state.mode = "join"; state.joinCode = urlCode; }
+    state.phase = "onboard";
+    render();
+    return;
+  }
+
+  state.profile = profile;
+  state.showShareBanner = localStorage.getItem("qc_dismissed_share_banner") !== "true";
+  watchCrew(profile.crewCode);
+  state.phase = "app";
+  render();
+})();
+</script>
+</body>
+</html>
