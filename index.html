@@ -630,6 +630,7 @@ function renderApp() {
     </div>
 
     <div class="footer-links">
+      <button class="footer-link" onclick="localStorage.removeItem('qc_dismissed_share_banner'); setState({showShareBanner:true}); window.scrollTo({top:0, behavior:'smooth'})">👥 Invite friends</button>
       <button class="footer-link" onclick="handleLeave()">⇦ Leave crew</button>
     </div>
   `;
